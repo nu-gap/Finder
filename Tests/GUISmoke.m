@@ -248,6 +248,51 @@ CheckMultipleSelection (FVWindow *controller)
 }
 
 static void
+CheckMarqueeSelection (FVWindow *controller)
+{
+  FVIconView *icons = [controller valueForKey:@"icons"];
+  NSWindow *window = [icons window];
+  /* Start in the gap at the top left and sweep across the two fixture files. */
+  NSPoint start = [icons convertPoint:NSMakePoint (1, 1) toView:nil];
+  NSPoint both = [icons convertPoint:NSMakePoint (220, 100) toView:nil];
+  NSPoint first = [icons convertPoint:NSMakePoint (100, 100) toView:nil];
+  [icons setSelection:[NSIndexSet indexSetWithIndex:1]];
+  [icons mouseDown:MouseEvent (window, NSLeftMouseDown, start)];
+  CHECK ([[controller selectedPaths] count] == 0);
+  [icons mouseDragged:MouseEvent (window, NSLeftMouseDragged, both)];
+  CHECK ([[controller selectedPaths] count] == 2);
+  [icons mouseDragged:MouseEvent (window, NSLeftMouseDragged, first)];
+  CHECK ([[icons selection] isEqual:[NSIndexSet indexSetWithIndex:0]]);
+  [icons mouseUp:MouseEvent (window, NSLeftMouseUp, first)];
+  [icons mouseDragged:MouseEvent (window, NSLeftMouseDragged, both)];
+  CHECK ([[controller selectedPaths] count] == 1);
+
+  NSUInteger modifiers[] = { NSShiftKeyMask, NSCommandKeyMask, NSControlKeyMask };
+  NSUInteger i;
+  for (i = 0; i < 3; i++)
+    {
+      [icons setSelection:[NSIndexSet indexSetWithIndex:1]];
+      NSEvent *down = [NSEvent mouseEventWithType:NSLeftMouseDown location:start
+          modifierFlags:modifiers[i] timestamp:0 windowNumber:[window windowNumber]
+          context:nil eventNumber:0 clickCount:1 pressure:1];
+      [icons mouseDown:down];
+      [icons mouseDragged:MouseEvent (window, NSLeftMouseDragged, first)];
+      CHECK ([[controller selectedPaths] count] == 2);
+      [icons mouseDragged:MouseEvent (window, NSLeftMouseDragged, start)];
+      CHECK ([[icons selection] isEqual:[NSIndexSet indexSetWithIndex:1]]);
+      [icons mouseUp:MouseEvent (window, NSLeftMouseUp, start)];
+    }
+
+  /* Sweeping back toward the top left works too. */
+  start = [icons convertPoint:NSMakePoint (225, 120) toView:nil];
+  first = [icons convertPoint:NSMakePoint (4, 4) toView:nil];
+  [icons mouseDown:MouseEvent (window, NSLeftMouseDown, start)];
+  [icons mouseDragged:MouseEvent (window, NSLeftMouseDragged, first)];
+  CHECK ([[controller selectedPaths] count] == 2);
+  [icons mouseUp:MouseEvent (window, NSLeftMouseUp, first)];
+}
+
+static void
 CheckClickJitter (FVWindow *controller)
 {
   NSWindow *window = [[NSWindow alloc] initWithContentRect:NSMakeRect (0, 0, 300, 200)
@@ -413,6 +458,7 @@ main (void)
   CHECK ([[window selectedPaths] count] == 1);
   CheckClickJitter (window);
   CheckMultipleSelection (window);
+  CheckMarqueeSelection (window);
   [icons selectAll:nil];
   CHECK ([[window selectedPaths] count] == 2);
   Action (window, @"listMode:");

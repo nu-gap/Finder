@@ -191,7 +191,9 @@ Inspected development environment:
 - All file views support multiple selection: Control-click or Command-click
   toggles individual items, Shift-click extends a range, and Edit → Select All
   selects every item. Icons also support Shift-arrow range selection, keyboard
-  navigation, double-click, and View → Larger/Smaller Icons. All views use the
+  navigation, double-click, and View → Larger/Smaller Icons. Drag from empty
+  space or a gap between icons to select files with a rectangle; hold Shift,
+  Control, or Command to add to the existing selection. All views use the
   same operations and directory items; selections persist between list/icons.
 - Filter matches filenames in the current directory. View → Recursive Filename
   Search is separate, shows its root in the path control, puts result paths next

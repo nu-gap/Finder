@@ -30,6 +30,11 @@
   NSPoint mouseDownPoint;
   NSString *mouseDownPath;
   BOOL dragPending;
+  BOOL marqueePending;
+  BOOL marqueeActive;
+  NSPoint marqueeOrigin;
+  NSRect marqueeRect;
+  NSIndexSet *marqueeSelection;
   NSMutableArray *rowOffsets;
 }
 

@@ -44,6 +44,7 @@
   RELEASE (selection);
   RELEASE (rowOffsets);
   RELEASE (mouseDownPath);
+  RELEASE (marqueeSelection);
   DEALLOC;
 }
 
@@ -88,6 +89,12 @@
 {
   NSUInteger count = [[owner items] count];
   [selection removeIndexesInRange:NSMakeRange (count, NSUIntegerMax - count)];
+  /* Selected labels may expand rows. Keep hit testing stable during a sweep. */
+  if (marqueePending)
+    {
+      [self setNeedsDisplay:YES];
+      return;
+    }
   NSScrollView *scroll = [self enclosingScrollView];
   CGFloat width = scroll ? [scroll contentSize].width : [self bounds].size.width;
   NSUInteger cols = MAX (1, (NSUInteger)(width / tileSize));
@@ -198,6 +205,11 @@
                                           tileSize - 10, tile.size.height - size - 17)
                withAttributes:attrs];
     }
+  if (marqueeActive)
+    {
+      [[NSColor selectedControlColor] set];
+      NSFrameRect (marqueeRect);
+    }
 }
 
 - (NSInteger)indexAtPoint:(NSPoint)p
@@ -218,6 +230,10 @@
 {
   [[self window] makeFirstResponder:self];
   NSInteger i = [self indexAtPoint:[self convertPoint:[event locationInWindow] fromView:nil]];
+  NSPoint localPoint = [self convertPoint:[event locationInWindow] fromView:nil];
+  /* The gaps between tiles are also available for starting a marquee. */
+  if (i >= 0 && !NSPointInRect (localPoint, NSInsetRect ([self rectForIndex:i], 3, 3)))
+    i = -1;
   NSPoint point = [event locationInWindow];
   if ([event clickCount] == 2 && mouseDownPath
       && fabs (point.x - mouseDownPoint.x) < 5 && fabs (point.y - mouseDownPoint.y) < 5)
@@ -239,8 +255,19 @@
     }
   mouseDownPoint = [event locationInWindow];
   dragPending = i >= 0 && [event clickCount] == 1;
+  marqueePending = i < 0 && [event clickCount] == 1;
+  marqueeActive = NO;
+  marqueeOrigin = localPoint;
+  marqueeRect = NSZeroRect;
+  DESTROY (marqueeSelection);
+  if (marqueePending)
+    marqueeSelection = [event modifierFlags] & (NSShiftKeyMask | NSCommandKeyMask | NSControlKeyMask)
+        ? [selection copy] : [[NSIndexSet alloc] init];
   if (i < 0)
-    [selection removeAllIndexes];
+    {
+      if (!([event modifierFlags] & (NSShiftKeyMask | NSCommandKeyMask | NSControlKeyMask)))
+        [selection removeAllIndexes];
+    }
   else if ([event modifierFlags] & NSShiftKeyMask)
     {
       anchor = MAX (0, MIN (anchor, (NSInteger)[[owner items] count] - 1));
@@ -333,6 +360,26 @@
 - (void)mouseDragged:(NSEvent *)event
 {
   NSPoint point = [event locationInWindow];
+  if (marqueePending)
+    {
+      if (!marqueeActive && fabs (point.x - mouseDownPoint.x) < 5
+          && fabs (point.y - mouseDownPoint.y) < 5)
+        return;
+      marqueeActive = YES;
+      [self autoscroll:event];
+      NSPoint end = [self convertPoint:point fromView:nil];
+      marqueeRect = NSMakeRect (MIN (marqueeOrigin.x, end.x), MIN (marqueeOrigin.y, end.y),
+                               fabs (end.x - marqueeOrigin.x), fabs (end.y - marqueeOrigin.y));
+      [selection removeAllIndexes];
+      [selection addIndexes:marqueeSelection];
+      NSUInteger i;
+      for (i = 0; i < [[owner items] count]; i++)
+        if (NSIntersectsRect (marqueeRect, NSInsetRect ([self rectForIndex:i], 3, 3)))
+          [selection addIndex:i];
+      [self setNeedsDisplay:YES];
+      [owner selectionChanged];
+      return;
+    }
   if (!dragPending
       || (fabs (point.x - mouseDownPoint.x) < 5 && fabs (point.y - mouseDownPoint.y) < 5))
     return;
@@ -358,6 +405,13 @@
 - (void)mouseUp:(NSEvent *)event
 {
   dragPending = NO;
+  if (marqueePending)
+    {
+      marqueePending = marqueeActive = NO;
+      DESTROY (marqueeSelection);
+      anchor = focusedIndex = [selection count] ? [selection firstIndex] : 0;
+      [self reload];
+    }
 }
 
 - (NSDragOperation)draggingSourceOperationMaskForLocal:(BOOL)local
