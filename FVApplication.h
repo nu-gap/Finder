@@ -35,6 +35,12 @@
   NSButton *excludeRunCheckbox;
   NSButton *hiddenFilesCheckbox;
   NSColorWell *backgroundColorWell;
+  NSButton *servicesCheckbox;
+  NSTimer *servicesTimer;
+  NSTask *servicesTask;
+  NSDate *nextServicesRun;
+  NSString *servicesRegistryPath;
+  NSDictionary *servicesRegistryAttributes;
 }
 
 - (BOOL)openFile:(NSString *)path withApplication:(NSString *)application

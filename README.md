@@ -7,6 +7,21 @@ FileViewer. On normal quit it removes that default if it still points to
 FileViewer. Explicit
 application choices and file opening continue through NSWorkspace associations.
 
+## Application registry and icon updates
+
+FileViewer checks GNUstep's application registry every five seconds. After a
+manual `make_services` run changes the registry, file and desktop icons refresh
+without reopening windows or changing selections and desktop positions.
+
+Preferences → **Update application registry automatically** is on by default.
+It runs `make_services` in the background shortly after startup and hourly while
+FileViewer is open, with at most one FileViewer-started run at a time. Successful
+runs refresh icons even if the registry contents did not change. Turning this
+off stops future automatic runs; an existing run finishes normally, and manual
+registry changes are still detected. The setting is stored as
+`AutomaticallyRebuildServices`. Failed launches or runs are logged and retried
+at the next hourly interval.
+
 ## Desktop icons
 
 Preferences → **Show Desktop icons** displays the contents of `~/Desktop` on

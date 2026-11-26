@@ -893,6 +893,9 @@ FVSelectionEvent (NSEvent *event, NSUInteger modifiers)
       sortKey = [@"name" copy];
       errors = [[NSMutableArray alloc] init];
       iconCache = [[NSMutableDictionary alloc] init];
+      [[NSNotificationCenter defaultCenter] addObserver:self
+          selector:@selector (registeredIconsChanged:)
+          name:@"FVRegisteredIconsChanged" object:nil];
       thumbnailCache = [[NSCache alloc] init];
       [thumbnailCache setCountLimit:256];
       thumbnailRequests = [[NSMutableSet alloc] init];
@@ -1856,6 +1859,13 @@ FVSelectionEvent (NSEvent *event, NSUInteger modifiers)
         [iconCache setObject:image forKey:value];
     }
   return image;
+}
+
+- (void)registeredIconsChanged:(NSNotification *)notification
+{
+  [iconCache removeAllObjects];
+  [sidebar setNeedsDisplay:YES];
+  [self redrawThumbnails];
 }
 
 - (void)invalidateThumbnails

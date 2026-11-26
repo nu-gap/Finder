@@ -22,6 +22,12 @@
 #import "FVWindow.h"
 #import "FVDesktop.h"
 
+@interface FVApplication (ServicesTesting)
+
+- (void)checkServices:(id)sender;
+
+@end
+
 @interface FVWindow (AppearanceTesting)
 
 - (void)iconMode:(id)sender;
@@ -78,6 +84,39 @@ main (void)
   FVApplication *app = [[FVApplication alloc] init];
   FVDesktop *desktop = AUTORELEASE ([[FVDesktop alloc] initWithDirectory:@"/nonexistent-fileviewer-desktop-test"]);
   [app setValue:desktop forKey:@"desktop"];
+  id oldServicesPreference = RETAIN ([defaults objectForKey:@"AutomaticallyRebuildServices"]);
+  [defaults removeObjectForKey:@"AutomaticallyRebuildServices"];
+  [app preferences:nil];
+  NSButton *servicesCheckbox = [app valueForKey:@"servicesCheckbox"];
+  CHECK ([servicesCheckbox state] == NSOnState);
+  [servicesCheckbox setState:NSOffState];
+  [NSApp sendAction:[servicesCheckbox action] to:app from:servicesCheckbox];
+  CHECK (![defaults boolForKey:@"AutomaticallyRebuildServices"]);
+  CHECK ([app valueForKey:@"servicesTask"] == nil);
+  /* External registry changes still refresh cached icons when automation is off. */
+  NSString *registry = [NSTemporaryDirectory () stringByAppendingPathComponent:
+      [[NSProcessInfo processInfo] globallyUniqueString]];
+  CHECK ([@"registry fixture" writeToFile:registry atomically:YES
+      encoding:NSUTF8StringEncoding error:NULL]);
+  [app setValue:registry forKey:@"servicesRegistryPath"];
+  NSMutableDictionary *cache = [first valueForKey:@"iconCache"];
+  [cache setObject:AUTORELEASE ([[NSImage alloc] initWithSize:NSMakeSize (16, 16)]) forKey:@"fixture"];
+  [app checkServices:nil];
+  CHECK ([cache objectForKey:@"fixture"] == nil);
+  [cache setObject:AUTORELEASE ([[NSImage alloc] initWithSize:NSMakeSize (16, 16)]) forKey:@"fixture"];
+  [app checkServices:nil];
+  CHECK ([cache objectForKey:@"fixture"] != nil);
+  /* Successful background completion refreshes even an unchanged registry. */
+  NSTask *task = [NSTask launchedTaskWithLaunchPath:@"/bin/true" arguments:[NSArray array]];
+  [task waitUntilExit];
+  [app setValue:task forKey:@"servicesTask"];
+  [app checkServices:nil];
+  CHECK ([cache objectForKey:@"fixture"] == nil);
+  CHECK ([app valueForKey:@"servicesTask"] == nil);
+  [[NSFileManager defaultManager] removeItemAtPath:registry error:NULL];
+  if (oldServicesPreference) [defaults setObject:oldServicesPreference forKey:@"AutomaticallyRebuildServices"];
+  else [defaults removeObjectForKey:@"AutomaticallyRebuildServices"];
+  RELEASE (oldServicesPreference);
   [app preferences:nil];
   NSButton *desktopCheckbox = [app valueForKey:@"desktopCheckbox"];
   CHECK ([desktopCheckbox state] == NSOffState);

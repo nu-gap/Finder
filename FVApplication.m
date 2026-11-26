@@ -52,6 +52,8 @@ FVMenu (NSMenu *root, NSString *title, NSArray *labels, NSArray *actions, NSArra
 
 - (void)applicationWillTerminate:(NSNotification *)note
 {
+  [servicesTimer invalidate];
+  DESTROY (servicesTimer);
   [desktop setEnabled:NO];
   [desktop setShowMountedDrives:NO];
   NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
@@ -69,6 +71,14 @@ FVMenu (NSMenu *root, NSString *title, NSArray *labels, NSArray *actions, NSArra
 - (void)applicationDidFinishLaunching:(NSNotification *)note
 {
   windows = [[NSMutableArray alloc] init];
+  NSString *library = [NSSearchPathForDirectoriesInDomains (NSLibraryDirectory,
+      NSUserDomainMask, YES) lastObject];
+  ASSIGNCOPY (servicesRegistryPath, [library stringByAppendingPathComponent:
+      @"Services/.GNUstepAppList"]);
+  ASSIGN (servicesRegistryAttributes, [[NSFileManager defaultManager]
+      attributesOfItemAtPath:servicesRegistryPath error:NULL]);
+  servicesTimer = RETAIN ([NSTimer scheduledTimerWithTimeInterval:5
+      target:self selector:@selector (checkServices:) userInfo:nil repeats:YES]);
   desktop = [[FVDesktop alloc] initWithDirectory:[NSHomeDirectory () stringByAppendingPathComponent:@"Desktop"]];
   [desktop setEnabled:[[NSUserDefaults standardUserDefaults] boolForKey:@"ShowDesktopIcons"]];
   [desktop setShowMountedDrives:[[NSUserDefaults standardUserDefaults] boolForKey:@"ShowMountedDrives"]];
@@ -174,6 +184,14 @@ FVMenu (NSMenu *root, NSString *title, NSArray *labels, NSArray *actions, NSArra
     {
       if (!windows)
         windows = [[NSMutableArray alloc] init];
+  NSString *library = [NSSearchPathForDirectoriesInDomains (NSLibraryDirectory,
+      NSUserDomainMask, YES) lastObject];
+  ASSIGNCOPY (servicesRegistryPath, [library stringByAppendingPathComponent:
+      @"Services/.GNUstepAppList"]);
+  ASSIGN (servicesRegistryAttributes, [[NSFileManager defaultManager]
+      attributesOfItemAtPath:servicesRegistryPath error:NULL]);
+  servicesTimer = RETAIN ([NSTimer scheduledTimerWithTimeInterval:5
+      target:self selector:@selector (checkServices:) userInfo:nil repeats:YES]);
       [self openPath:location];
     }
   [NSApp activateIgnoringOtherApps:YES];
@@ -192,6 +210,14 @@ FVMenu (NSMenu *root, NSString *title, NSArray *labels, NSArray *actions, NSArra
   controller = [[FVWindow alloc] initWithPath:destination];
   if (!windows)
     windows = [[NSMutableArray alloc] init];
+  NSString *library = [NSSearchPathForDirectoriesInDomains (NSLibraryDirectory,
+      NSUserDomainMask, YES) lastObject];
+  ASSIGNCOPY (servicesRegistryPath, [library stringByAppendingPathComponent:
+      @"Services/.GNUstepAppList"]);
+  ASSIGN (servicesRegistryAttributes, [[NSFileManager defaultManager]
+      attributesOfItemAtPath:servicesRegistryPath error:NULL]);
+  servicesTimer = RETAIN ([NSTimer scheduledTimerWithTimeInterval:5
+      target:self selector:@selector (checkServices:) userInfo:nil repeats:YES]);
   [windows addObject:controller];
   [controller showWindow:self];
   [controller runOperation:@"copy" paths:paths destination:destination];
@@ -257,16 +283,98 @@ FVMenu (NSMenu *root, NSString *title, NSArray *labels, NSArray *actions, NSArra
       @"OK", nil, nil);
 }
 
+/* GNUstep's housekeeping notification synchronously reloads NSWorkspace's
+ * registry and clears its file-extension icon cache before we redraw. */
+- (void)refreshRegisteredIcons
+{
+  [NSWorkspace sharedWorkspace];
+  [[NSNotificationCenter defaultCenter] postNotificationName:@"GSHousekeeping" object:nil];
+  [[NSNotificationCenter defaultCenter] postNotificationName:@"FVRegisteredIconsChanged" object:self];
+  [desktop refreshRegisteredIcons];
+}
+
+- (BOOL)automaticallyRebuildServices
+{
+  id value = [[NSUserDefaults standardUserDefaults] objectForKey:@"AutomaticallyRebuildServices"];
+  return value == nil || [value boolValue];
+}
+
+- (void)checkServices:(id)sender
+{
+  BOOL completed = NO;
+  if (servicesTask && ![servicesTask isRunning])
+    {
+      completed = [servicesTask terminationStatus] == 0;
+      if (!completed)
+        NSLog (@"make_services exited with status %d", [servicesTask terminationStatus]);
+      DESTROY (servicesTask);
+    }
+  NSDictionary *attributes = servicesRegistryPath ? [[NSFileManager defaultManager]
+      attributesOfItemAtPath:servicesRegistryPath error:NULL] : nil;
+  /* Compare individual fields: GNUstep file-attribute dictionaries need not
+   * implement the enumeration used by NSDictionary's equality method. */
+  BOOL changed = attributes && (!servicesRegistryAttributes
+      || ![[attributes objectForKey:NSFileModificationDate]
+          isEqual:[servicesRegistryAttributes objectForKey:NSFileModificationDate]]
+      || ![[attributes objectForKey:NSFileSize]
+          isEqual:[servicesRegistryAttributes objectForKey:NSFileSize]]
+      || ![[attributes objectForKey:NSFileSystemFileNumber]
+          isEqual:[servicesRegistryAttributes objectForKey:NSFileSystemFileNumber]]);
+  if (completed || changed)
+    {
+      ASSIGN (servicesRegistryAttributes, attributes);
+      [self refreshRegisteredIcons];
+    }
+  if (![self automaticallyRebuildServices] || servicesTask
+      || (nextServicesRun && [nextServicesRun timeIntervalSinceNow] > 0))
+    return;
+  /* Also throttle failed launches, so a missing tool does not retry every poll. */
+  ASSIGN (nextServicesRun, [NSDate dateWithTimeIntervalSinceNow:3600]);
+  NSString *tool = [NSTask launchPathForTool:@"make_services"];
+  if (!tool)
+    {
+      NSLog (@"Unable to locate make_services");
+      return;
+    }
+  servicesTask = [[NSTask alloc] init];
+  [servicesTask setLaunchPath:tool];
+  [servicesTask setArguments:[NSArray array]];
+  @try
+    {
+      [servicesTask launch];
+    }
+  @catch (NSException *exception)
+    {
+      NSLog (@"Unable to run make_services: %@", [exception reason]);
+      DESTROY (servicesTask);
+    }
+}
+
+- (void)toggleAutomaticServices:(NSButton *)sender
+{
+  [[NSUserDefaults standardUserDefaults] setBool:[sender state] == NSOnState
+      forKey:@"AutomaticallyRebuildServices"];
+  DESTROY (nextServicesRun);
+  [self checkServices:nil];
+}
+
 - (void)preferences:(id)sender
 {
   if (!preferencesPanel)
     {
       preferencesPanel = [[NSPanel alloc]
-          initWithContentRect:NSMakeRect (0, 0, 430, 380)
+          initWithContentRect:NSMakeRect (0, 0, 430, 420)
                     styleMask:NSTitledWindowMask | NSClosableWindowMask
                       backing:NSBackingStoreBuffered defer:NO];
       [preferencesPanel setTitle:@"Preferences"];
       [preferencesPanel setReleasedWhenClosed:NO];
+      servicesCheckbox = [[NSButton alloc] initWithFrame:NSMakeRect (20, 366, 390, 28)];
+      [servicesCheckbox setButtonType:NSSwitchButton];
+      [servicesCheckbox setTitle:@"Update application registry automatically"];
+      [servicesCheckbox setToolTip:@"Run make_services at startup and hourly while FileViewer is open."];
+      [servicesCheckbox setTarget:self];
+      [servicesCheckbox setAction:@selector (toggleAutomaticServices:)];
+      [[preferencesPanel contentView] addSubview:servicesCheckbox];
       desktopCheckbox = [[NSButton alloc] initWithFrame:NSMakeRect (20, 326, 390, 28)];
       [desktopCheckbox setButtonType:NSSwitchButton];
       [desktopCheckbox setTitle:@"Show Desktop icons"];
@@ -333,6 +441,7 @@ FVMenu (NSMenu *root, NSString *title, NSArray *labels, NSArray *actions, NSArra
       ? NSOnState : NSOffState];
   [mountedDrivesCheckbox setState:[[NSUserDefaults standardUserDefaults] boolForKey:@"ShowMountedDrives"]
       ? NSOnState : NSOffState];
+  [servicesCheckbox setState:[self automaticallyRebuildServices] ? NSOnState : NSOffState];
   [thumbnailCheckbox setState:[FVThumbnailOperation enabled] ? NSOnState : NSOffState];
   [filenameTooltipCheckbox setState:FVFilenameTooltipsEnabled () ? NSOnState : NSOffState];
   [excludeRunCheckbox setState:FVExcludeRunFilesystems () ? NSOnState : NSOffState];
@@ -408,8 +517,15 @@ FVMenu (NSMenu *root, NSString *title, NSArray *labels, NSArray *actions, NSArra
 - (void)dealloc
 {
   [[NSNotificationCenter defaultCenter] removeObserver:self];
+  [servicesTimer invalidate];
+  DESTROY (servicesTimer);
   [desktop setEnabled:NO];
   [desktop setShowMountedDrives:NO];
+  RELEASE (servicesTask);
+  RELEASE (nextServicesRun);
+  RELEASE (servicesRegistryPath);
+  RELEASE (servicesRegistryAttributes);
+  RELEASE (servicesCheckbox);
   RELEASE (desktop);
   RELEASE (desktopCheckbox);
   RELEASE (mountedDrivesCheckbox);

@@ -54,6 +54,7 @@ FVDesktopTitle (NSString *path)
   NSImage *renderedIcon;
   NSPoint dragStart, windowStart;
   BOOL dragged;
+  BOOL mountedDrive;
   BOOL dropHighlighted;
 }
 
@@ -69,6 +70,7 @@ FVDesktopTitle (NSString *path)
   if (self)
     {
       owner = controller;
+      mountedDrive = mounted;
       ASSIGNCOPY (path, value);
       ASSIGN (icon, mounted ? [NSImage imageNamed:[path isEqual:@"/"] ? @"Root_PC" : @"HardDisk"]
           : [[NSWorkspace sharedWorkspace] iconForFile:path]);
@@ -88,6 +90,14 @@ FVDesktopTitle (NSString *path)
 - (BOOL)acceptsFirstMouse:(NSEvent *)event
 {
   return YES;
+}
+
+- (void)refreshRegisteredIcon
+{
+  if (!mountedDrive)
+    ASSIGN (icon, [[NSWorkspace sharedWorkspace] iconForFile:path]);
+  DESTROY (renderedIcon);
+  [self setNeedsDisplay:YES];
 }
 
 - (void)drawIcon
@@ -420,6 +430,14 @@ FVDesktopCompare (id left, id right, void *context)
   if ([keys count])
     [positions setObject:NSStringFromPoint (point) forKey:[keys objectAtIndex:0]];
   [self persistPositions];
+}
+
+- (void)refreshRegisteredIcons
+{
+  NSEnumerator *enumerator = [iconWindows objectEnumerator];
+  NSWindow *window;
+  while ((window = [enumerator nextObject]))
+    [(FVDesktopIconView *)[window contentView] refreshRegisteredIcon];
 }
 
 - (void)refresh:(id)sender

@@ -19,6 +19,7 @@
 - (void)setShowMountedDrives:(BOOL)flag;
 - (NSArray *)mountedVolumePaths;
 - (void)refresh:(id)sender;
+- (void)refreshRegisteredIcons;
 - (NSMenu *)arrangementMenu;
 - (void)arrange:(id)sender;
 - (void)restoreMacLayout:(id)sender;

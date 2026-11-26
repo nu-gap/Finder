@@ -245,6 +245,14 @@ main (int argc, char **argv)
   CHECK ([window level] == NSStatusWindowLevel);
   CHECK ([[window contentView] valueForKey:@"icon"] != nil);
   CHECK (![window canBecomeKeyWindow]);
+  NSRect originalFrame = [window frame];
+  [window display];
+  CHECK ([[window contentView] valueForKey:@"renderedIcon"] != nil);
+  [desktop refreshRegisteredIcons];
+  CHECK ([[window contentView] valueForKey:@"renderedIcon"] == nil);
+  CHECK ([[window contentView] valueForKey:@"icon"] != nil);
+  CHECK ([windows objectForKey:@"alpha.txt"] == window);
+  CHECK (NSEqualRects ([window frame], originalFrame));
   /* A refresh must restore icons ordered out by application/window management. */
   [window orderOut:nil];
   CHECK (![window isVisible]);
