@@ -37,11 +37,33 @@ FVFilenameTooltipsEnabled (void)
 }
 
 BOOL
+FVHideAppExtension (void)
+{
+  id value = [[NSUserDefaults standardUserDefaults]
+      objectForKey:@"HideAppExtension"];
+  return value == nil || [value boolValue];
+}
+
+NSString *
+FVDisplayName (NSString *path)
+{
+  NSString *name = [path lastPathComponent];
+  if (FVHideAppExtension ()
+      && [[[name pathExtension] lowercaseString] isEqual:@"app"])
+    return [name stringByDeletingPathExtension];
+  return name;
+}
+
+BOOL
 FVExcludeRunFilesystems (void)
 {
   id value = [[NSUserDefaults standardUserDefaults] objectForKey:@"ExcludeRunFilesystems"];
   return value == nil || [value boolValue];
 }
+
+@interface FVMounts (MountTableParsing)
++ (NSArray *)pathsFromMountTable:(NSString *)filename desktop:(BOOL)desktop;
+@end
 
 @implementation FVMounts
 
@@ -52,6 +74,21 @@ FVExcludeRunFilesystems (void)
 }
 
 + (NSArray *)networkPathsFromMountTable:(NSString *)filename
+{
+  return [self pathsFromMountTable:filename desktop:NO];
+}
+
++ (NSArray *)desktopPaths
+{
+  return [self desktopPathsFromMountTable:nil];
+}
+
++ (NSArray *)desktopPathsFromMountTable:(NSString *)filename
+{
+  return [self pathsFromMountTable:filename desktop:YES];
+}
+
++ (NSArray *)pathsFromMountTable:(NSString *)filename desktop:(BOOL)desktop
 {
   NSMutableSet *paths = [NSMutableSet set];
   struct libmnt_table *table = mnt_new_table ();
@@ -76,11 +113,22 @@ FVExcludeRunFilesystems (void)
           [seen addObject:path];
           NSString *kind = [NSString stringWithUTF8String:type];
           NSString *origin = source ? [NSString stringWithUTF8String:source] : @"";
+          /* Service mounts are not browsable volumes, even with /run enabled. */
+          if ([kind isEqual:@"fuse.gvfsd-fuse"]
+              || [kind isEqual:@"fuse.portal"]
+              || [kind isEqual:@"rpc_pipefs"])
+            continue;
           BOOL remoteFuse = [kind hasPrefix:@"fuse"]
               && ([origin rangeOfString:@":"].location != NSNotFound
-                  || [origin hasPrefix:@"//"]
-                  || [kind isEqual:@"fuse.gvfsd-fuse"]);
-          if (mnt_fs_is_netfs (fs) || mnt_fs_match_options (fs, "_netdev") || remoteFuse)
+                  || [origin hasPrefix:@"//"]);
+          /* Keep the root icon even when the OS runs on an overlay filesystem.
+           * Pseudo-filesystems are implementation details, not desktop drives.
+           */
+          if (desktop ? ([path isEqual:@"/"]
+                          || ((!mnt_fs_is_pseudofs (fs)
+                               || [kind isEqual:@"fuse"] || [kind hasPrefix:@"fuse."])
+                              && ![kind isEqual:@"autofs"]))
+                      : (mnt_fs_is_netfs (fs) || mnt_fs_match_options (fs, "_netdev") || remoteFuse))
             [paths addObject:path];
         }
     }
@@ -354,7 +402,7 @@ FVExcludeRunFilesystems (void)
 - (id)valueForColumn:(NSString *)key
 {
   if ([key isEqual:@"name"])
-    return [self name];
+    return FVDisplayName (path);
   if ([key isEqual:@"path"])
     return path;
   if ([key isEqual:@"kind"])

@@ -170,7 +170,7 @@ FixtureNetworkPaths (id mounts, SEL selector, ...)
 static id
 FixtureVolumes (id workspace, SEL selector, ...)
 {
-  return [NSArray arrayWithObjects:@"/", @"/run", @"/run/user/1000/gvfs",
+  return [NSArray arrayWithObjects:@"/", @"/run", @"/run/user/1000/disk",
       @"/run/media/disk", @"/runner", @"/media/disk", nil];
 }
 
@@ -460,8 +460,8 @@ main (void)
   /* Exercise the preference with deterministic mount paths, without mounting anything. */
   [defaults removeObjectForKey:@"ExcludeRunFilesystems"];
   CHECK (FVExcludeRunFilesystems ());
-  Method volumesMethod = class_getInstanceMethod ([NSWorkspace class],
-      @selector (mountedLocalVolumePaths));
+  Method volumesMethod = class_getClassMethod ([FVMounts class],
+      @selector (desktopPaths));
   IMP originalVolumes = method_setImplementation (volumesMethod, FixtureVolumes);
   [window performSelector:@selector (rebuildPlaces)];
   NSArray *filtered = [NSArray arrayWithObjects:@"/", @"/runner", @"/media/disk", nil];
@@ -568,13 +568,13 @@ main (void)
       @"10 1 8:2 / /mnt/hidden rw - ext4 /dev/sdb1 rw\n";
   CHECK ([mountText writeToFile:mountTable atomically:YES encoding:NSUTF8StringEncoding error:NULL]);
   NSArray *parsed = [FVMounts networkPathsFromMountTable:mountTable];
-  CHECK ([parsed count] == 6);
+  CHECK ([parsed count] == 5);
   CHECK ([parsed containsObject:@"/mnt/nfs"]);
   CHECK ([parsed containsObject:@"/mnt/smb"]);
   CHECK ([parsed containsObject:@"/mnt/ssh"]);
   CHECK ([parsed containsObject:@"/mnt/web dav"]);
   CHECK ([parsed containsObject:@"/mnt/custom"]);
-  CHECK ([parsed containsObject:@"/run/user/1000/gvfs"]);
+  CHECK (![parsed containsObject:@"/run/user/1000/gvfs"]);
   CHECK (![[FVMounts networkPathsFromMountTable:@"/nonexistent/mountinfo"] count]);
   CHECK ([@"remote /mnt/unknown customfs rw,_netdev 0 0\n"
       writeToFile:mountTable atomically:YES encoding:NSUTF8StringEncoding error:NULL]);

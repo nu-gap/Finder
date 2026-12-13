@@ -427,7 +427,7 @@ main (int argc, char **argv)
     id oldRun = RETAIN ([defaults objectForKey:@"ExcludeRunFilesystems"]);
     [defaults setBool:YES forKey:@"ExcludeRunFilesystems"];
     [(FVTestDesktop *)desktop setFixtureVolumes:[NSArray arrayWithObjects:
-        drive, drive, @"/", @"/proc", @"/sys/kernel", @"/dev/pts", @"/run/media/USB", nil]];
+        drive, drive, @"/", @"/proc", @"/sys/kernel", @"/dev/pts", @"/dev/shm", @"/run/media/USB", nil]];
     [desktop refresh:nil];
     CHECK ([windows count] == 0);
     [desktop setShowMountedDrives:YES];

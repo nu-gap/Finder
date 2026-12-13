@@ -25,7 +25,7 @@ FVDesktopPath (NSString *directory, NSString *key)
 static NSString *
 FVDesktopTitle (NSString *path)
 {
-  return [path isEqual:@"/"] ? @"File System" : [path lastPathComponent];
+  return [path isEqual:@"/"] ? @"File System" : FVDisplayName (path);
 }
 
 @interface FVDesktopIconWindow : NSWindow
@@ -361,6 +361,9 @@ FVDesktopCompare (id left, id right, void *context)
           name:NSApplicationDidChangeScreenParametersNotification object:nil];
       [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector (refresh:)
           name:@"FVLocationPreferencesChanged" object:nil];
+      [[NSNotificationCenter defaultCenter] addObserver:self
+          selector:@selector (displayNamesChanged:)
+              name:@"FVDisplayNamesChanged" object:nil];
       [[[NSWorkspace sharedWorkspace] notificationCenter] addObserver:self selector:@selector (refresh:)
           name:NSWorkspaceDidMountNotification object:nil];
       [[[NSWorkspace sharedWorkspace] notificationCenter] addObserver:self selector:@selector (refresh:)
@@ -401,10 +404,7 @@ FVDesktopCompare (id left, id right, void *context)
 
 - (NSArray *)mountedVolumePaths
 {
-  NSMutableArray *paths = [NSMutableArray arrayWithArray:
-      [[NSWorkspace sharedWorkspace] mountedLocalVolumePaths]];
-  [paths addObjectsFromArray:[FVMounts networkPaths]];
-  return paths;
+  return [FVMounts desktopPaths];
 }
 
 - (void)persistPositions
@@ -430,6 +430,15 @@ FVDesktopCompare (id left, id right, void *context)
   if ([keys count])
     [positions setObject:NSStringFromPoint (point) forKey:[keys objectAtIndex:0]];
   [self persistPositions];
+}
+
+- (void)displayNamesChanged:(NSNotification *)notification
+{
+  NSEnumerator *keys = [iconWindows keyEnumerator];
+  NSString *key;
+  while ((key = [keys nextObject]))
+    [[iconWindows objectForKey:key] setTitle:FVDesktopTitle (key)];
+  [self refreshRegisteredIcons];
 }
 
 - (void)refreshRegisteredIcons
@@ -473,8 +482,7 @@ FVDesktopCompare (id left, id right, void *context)
           if ((FVExcludeRunFilesystems () && ([volume isEqual:@"/run"] || [volume hasPrefix:@"/run/"]))
               || [volume isEqual:@"/proc"] || [volume hasPrefix:@"/proc/"]
               || [volume isEqual:@"/sys"] || [volume hasPrefix:@"/sys/"]
-              || (([volume isEqual:@"/dev"] || [volume hasPrefix:@"/dev/"])
-                  && ![volume isEqual:@"/dev/shm"]))
+              || [volume isEqual:@"/dev"] || [volume hasPrefix:@"/dev/"])
             continue;
           if (![names containsObject:volume])
             [names addObject:volume];

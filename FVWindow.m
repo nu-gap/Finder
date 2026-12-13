@@ -614,8 +614,7 @@ FVSelectionEvent (NSEvent *event, NSUInteger modifiers)
   NSInteger row = [self rowAtPoint:point];
   if (!FVFilenameTooltipsEnabled () || row < 0 || row >= [self numberOfRows])
     return nil;
-  return [[self dataSource] tableView:self
-      objectValueForTableColumn:[self tableColumnWithIdentifier:@"name"] row:row];
+  return [[[(FVWindow *)[self dataSource] items] objectAtIndex:row] name];
 }
 
 - (void)reloadData
@@ -910,6 +909,9 @@ FVSelectionEvent (NSEvent *event, NSUInteger modifiers)
           selector:@selector (filenameTooltipsChanged:) name:@"FVFilenameTooltipsChanged" object:nil];
       [[NSNotificationCenter defaultCenter] addObserver:self
           selector:@selector (locationPreferencesChanged:) name:@"FVLocationPreferencesChanged" object:nil];
+      [[NSNotificationCenter defaultCenter] addObserver:self
+          selector:@selector (displayNamesChanged:)
+              name:@"FVDisplayNamesChanged" object:nil];
       browserRows = [[NSMutableDictionary alloc] init];
       hidden = [[NSUserDefaults standardUserDefaults] boolForKey:@"Hidden"];
       [[NSNotificationCenter defaultCenter] addObserver:self
@@ -1126,7 +1128,7 @@ FVSelectionEvent (NSEvent *event, NSUInteger modifiers)
         }
     }
   NSArray *allNetworkPaths = [FVMounts networkPaths];
-  NSArray *allLocalPaths = [[NSWorkspace sharedWorkspace] mountedLocalVolumePaths];
+  NSArray *allLocalPaths = [FVMounts desktopPaths];
   NSMutableSet *allMounts = [NSMutableSet setWithArray:allLocalPaths];
   [allMounts addObjectsFromArray:allNetworkPaths];
   ASSIGNCOPY (mountedVolumePaths, allMounts);
@@ -1884,6 +1886,22 @@ FVSelectionEvent (NSEvent *event, NSUInteger modifiers)
   [self redrawThumbnails];
 }
 
+- (void)displayNamesChanged:(NSNotification *)notification
+{
+  [table reloadData];
+  [icons reload];
+  NSInteger column;
+  for (column = 0; browser && column <= [browser lastColumn]; column++)
+    {
+      NSMatrix *matrix = [browser matrixInColumn:column];
+      NSEnumerator *cells = [[matrix cells] objectEnumerator];
+      NSCell *cell;
+      while ((cell = [cells nextObject]))
+        [cell setStringValue:FVDisplayName ([cell representedObject])];
+      [matrix setNeedsDisplay:YES];
+    }
+}
+
 - (void)filenameTooltipsChanged:(NSNotification *)notification
 {
   [(FVTableView *)table updateFileTooltips];
@@ -2493,7 +2511,7 @@ FVSelectionEvent (NSEvent *event, NSUInteger modifiers)
       FVItem *item = [rows objectAtIndex:i];
       NSBrowserCell *cell = [matrix cellAtRow:i column:0];
       [(FVMediaBrowserCell *)cell setOwner:self];
-      [cell setStringValue:[item name]];
+      [cell setStringValue:FVDisplayName ([item path])];
       [cell setRepresentedObject:[item path]];
       [cell setLeaf:![item directory] ||
                     [[NSWorkspace sharedWorkspace] isFilePackageAtPath:[item path]]];
@@ -2648,7 +2666,7 @@ FVSelectionEvent (NSEvent *event, NSUInteger modifiers)
 - (void)checkDirectory:(NSTimer *)timer
 {
   NSMutableSet *currentMounts = [NSMutableSet setWithArray:
-      [[NSWorkspace sharedWorkspace] mountedLocalVolumePaths]];
+      [FVMounts desktopPaths]];
   NSArray *networkPaths = [FVMounts networkPaths];
   [currentMounts addObjectsFromArray:networkPaths];
   if (!closed && (![currentMounts isEqualToSet:mountedVolumePaths]

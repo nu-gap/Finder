@@ -149,6 +149,28 @@ main (void)
   CHECK (mkdtemp (temp) != NULL);
   NSString *root = [NSString stringWithUTF8String:temp];
   NSFileManager *fm = [NSFileManager defaultManager];
+  /* Desktop mounts must use filesystem metadata, not just path exclusions. */
+  NSString *mountTable = [root stringByAppendingPathComponent:@"mountinfo"];
+  Write (mountTable, @"1 0 0:1 / / rw - overlay overlay rw\n"
+      @"2 1 0:2 / /dev/shm rw - tmpfs tmpfs rw\n"
+      @"3 1 0:3 / /tmp rw - tmpfs tmpfs rw\n"
+      @"4 1 0:4 / /custom-kernel-path rw - proc proc rw\n"
+      @"5 1 0:5 / /mnt/automatic rw - autofs systemd-1 rw\n"
+      @"6 1 0:6 / /run/user/1000/gvfs rw - fuse.gvfsd-fuse gvfsd-fuse rw\n"
+      @"7 1 8:1 / /media/My\\040Disk rw - ext4 /dev/sdb1 rw\n"
+      @"8 1 0:8 / /mnt/share rw - nfs4 host:/share rw\n"
+      @"9 1 0:9 / /mnt/ssh rw - fuse.sshfs user@host:/files rw\n"
+      @"10 1 0:10 / /mnt/encrypted rw - fuse.encfs /home/user/private rw\n"
+      @"11 1 8:2 / /mnt/hidden rw - ext4 /dev/sdc1 rw\n"
+      @"12 1 0:12 / /mnt/hidden rw - tmpfs tmpfs rw\n"
+      @"13 1 0:13 / /run/user/1000/doc rw - fuse.portal portal rw\n"
+      @"14 1 0:14 / /var/lib/nfs/rpc_pipefs rw - rpc_pipefs sunrpc rw\n");
+  NSArray *desktopMounts = [FVMounts desktopPathsFromMountTable:mountTable];
+  CHECK ([desktopMounts isEqual:([NSArray arrayWithObjects:@"/", @"/media/My Disk",
+      @"/mnt/encrypted", @"/mnt/share", @"/mnt/ssh", nil])]);
+  CHECK ([[FVMounts desktopPathsFromMountTable:@"/nonexistent/mountinfo"] count] == 0);
+  CHECK ([[FVMounts networkPathsFromMountTable:mountTable] isEqual:
+      ([NSArray arrayWithObjects:@"/mnt/share", @"/mnt/ssh", nil])]);
   NSString *src = [root stringByAppendingPathComponent:@"source"],
            *dst = [root stringByAppendingPathComponent:@"destination"];
   CHECK ([fm createDirectoryAtPath:src withIntermediateDirectories:YES attributes:nil error:NULL]);

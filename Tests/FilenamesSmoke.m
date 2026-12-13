@@ -115,7 +115,13 @@ int
 main (void)
 {
   CREATE_AUTORELEASE_POOL (pool);
-  [NSApplication sharedApplication];
+  NS_DURING
+    [NSApplication sharedApplication];
+  NS_HANDLER
+    NSLog (@"GUI backend unavailable: %@", localException);
+    RELEASE (pool);
+    return 1;
+  NS_ENDHANDLER
   [NSApp finishLaunching];
   NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
   [defaults removeObjectForKey:@"ShowFilenameTooltips"];
@@ -214,6 +220,58 @@ main (void)
   [icons scrollRectToVisible:longRect];
   Hover (icons, NSMakePoint (NSMidX (longRect), longRect.origin.y + 30), unbroken);
   Capture ([[controller window] contentView], @"obj/tests/unbroken-filename.png");
+  [defaults removeObjectForKey:@"HideAppExtension"];
+  CHECK (FVHideAppExtension ());
+  CHECK ([FVDisplayName (@"/tmp/Example.app") isEqual:@"Example"]);
+  CHECK ([FVDisplayName (@"/tmp/Example.APP") isEqual:@"Example"]);
+  CHECK ([FVDisplayName (@"/tmp/Example.app.txt")
+      isEqual:@"Example.app.txt"]);
+  CHECK ([FVDisplayName (@"/tmp/Example.debug") isEqual:@"Example.debug"]);
+  NSString *appPath = [root stringByAppendingPathComponent:@"Example.app"];
+  CHECK ([[NSFileManager defaultManager] createDirectoryAtPath:appPath
+      withIntermediateDirectories:NO attributes:nil error:NULL]);
+  [controller refresh:nil];
+  end = [NSDate dateWithTimeIntervalSinceNow:8];
+  while ([[controller valueForKey:@"loading"] boolValue]
+      && [end timeIntervalSinceNow] > 0)
+    Tick (.02);
+  [controller performSelector:@selector (columnMode:) withObject:nil];
+  Tick (.3);
+  matrix = [browser matrixInColumn:0];
+  NSCell *appCell = nil;
+  NSEnumerator *cells = [[matrix cells] objectEnumerator];
+  NSCell *cell;
+  while ((cell = [cells nextObject]))
+    if ([[cell representedObject] isEqual:appPath])
+      appCell = cell;
+  CHECK (appCell != nil);
+  CHECK ([[appCell stringValue] isEqual:@"Example"]);
+  [controller performSelector:@selector (listMode:) withObject:nil];
+  NSUInteger appRow;
+  for (appRow = 0; appRow < [[controller items] count]; appRow++)
+    if ([[[[controller items] objectAtIndex:appRow] path] isEqual:appPath])
+      break;
+  CHECK (appRow < [[controller items] count]);
+  Hover (table, NSMakePoint (50, NSMidY ([table rectOfRow:appRow])),
+      @"Example.app");
+  FVItem *appItem = [FVItem itemAtPath:appPath];
+  CHECK ([[appItem valueForColumn:@"name"] isEqual:@"Example"]);
+  CHECK ([[appItem name] isEqual:@"Example.app"]);
+  [application preferences:nil];
+  NSButton *appCheckbox = [application valueForKey:@"hideAppExtensionCheckbox"];
+  CHECK ([appCheckbox state] == NSOnState);
+  [appCheckbox performClick:nil];
+  CHECK (!FVHideAppExtension ());
+  CHECK ([[appCell stringValue] isEqual:@"Example.app"]);
+  CHECK ([[appItem valueForColumn:@"name"] isEqual:@"Example.app"]);
+  CHECK ([[appItem path] isEqual:appPath]);
+  [[application valueForKey:@"preferencesPanel"] close];
+  [application preferences:nil];
+  CHECK ([appCheckbox state] == NSOffState);
+  [appCheckbox performClick:nil];
+  CHECK ([[appCell stringValue] isEqual:@"Example"]);
+  [[application valueForKey:@"preferencesPanel"] close];
+  [defaults removeObjectForKey:@"HideAppExtension"];
   [[controller window] close];
   Tick (.1);
   RELEASE (controller);

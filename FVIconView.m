@@ -110,7 +110,7 @@
       for (i = first; i < MIN (first + cols, count); i++)
         if ([selection containsIndex:i])
           {
-            NSString *name = [[[owner items] objectAtIndex:i] name];
+            NSString *name = FVDisplayName ([[[owner items] objectAtIndex:i] path]);
             NSRect text = [name boundingRectWithSize:NSMakeSize (tileSize - 10, 100000)
                 options:NSStringDrawingUsesLineFragmentOrigin | NSStringDrawingUsesFontLeading
                 attributes:attrs];
@@ -201,7 +201,7 @@
           respectFlipped:YES
                    hints:nil];
       NSDictionary *attrs = [self labelAttributesForSelection:selected];
-      [[item name] drawInRect:NSMakeRect (tile.origin.x + 5, tile.origin.y + size + 15,
+      [FVDisplayName ([item path]) drawInRect:NSMakeRect (tile.origin.x + 5, tile.origin.y + size + 15,
                                           tileSize - 10, tile.size.height - size - 17)
                withAttributes:attrs];
     }

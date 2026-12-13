@@ -21,12 +21,16 @@
 
 extern NSString * const FVRecentsLocation;
 BOOL FVFilenameTooltipsEnabled (void);
+BOOL FVHideAppExtension (void);
+NSString *FVDisplayName (NSString *path);
 BOOL FVExcludeRunFilesystems (void);
 
 @interface FVMounts : NSObject
 
 + (NSArray *)networkPaths;
 + (NSArray *)networkPathsFromMountTable:(NSString *)filename;
++ (NSArray *)desktopPaths;
++ (NSArray *)desktopPathsFromMountTable:(NSString *)filename;
 
 @end
 

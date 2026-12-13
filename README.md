@@ -54,7 +54,10 @@ Finder windows (including local and network sidebar entries). The root filesyste
 or GNUstep’s `common_Root_PC` image when the theme does not supply it.
 Double-click a drive to open its mount point. Icons update on mount/unmount and
 during the regular desktop refresh; their positions are remembered by mount path.
-System mounts under `/proc`, `/sys`, and `/dev` (except `/dev/shm`) are omitted.
+OS pseudo-filesystems (including temporary memory filesystems), automounter
+placeholders, GVfs, RPC pipe, and document portal service mounts are omitted from
+the desktop and sidebar using Linux mount metadata.
+System mounts under `/proc`, `/sys`, and `/dev` are also omitted.
 The existing **Exclude filesystems mounted under /run** preference also applies;
 disable it to show removable drives mounted there.
 
@@ -171,6 +174,10 @@ Inspected development environment:
   and folders in list, column and icon views. It is off by default, remembers
   your choice, and updates all open windows immediately. The View → Show Hidden
   Files command controls the same setting.
+- Preferences → Hide .app extension is on by default. It hides the suffix in
+  list, icon, column, and desktop labels and updates immediately. The setting
+  is saved as `HideAppExtension`; actual filenames, paths, and full-filename
+  hover text remain unchanged.
 - Hovering over a file in list, column or icon view shows its full filename.
   Preferences → Show full filenames on hover is enabled by default, remembers
   your choice, and updates all open windows immediately. Selecting an icon

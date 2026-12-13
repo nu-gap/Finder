@@ -363,11 +363,18 @@ FVMenu (NSMenu *root, NSString *title, NSArray *labels, NSArray *actions, NSArra
   if (!preferencesPanel)
     {
       preferencesPanel = [[NSPanel alloc]
-          initWithContentRect:NSMakeRect (0, 0, 430, 420)
+          initWithContentRect:NSMakeRect (0, 0, 430, 460)
                     styleMask:NSTitledWindowMask | NSClosableWindowMask
                       backing:NSBackingStoreBuffered defer:NO];
       [preferencesPanel setTitle:@"Preferences"];
       [preferencesPanel setReleasedWhenClosed:NO];
+      hideAppExtensionCheckbox = [[NSButton alloc]
+          initWithFrame:NSMakeRect (20, 406, 390, 28)];
+      [hideAppExtensionCheckbox setButtonType:NSSwitchButton];
+      [hideAppExtensionCheckbox setTitle:@"Hide .app extension"];
+      [hideAppExtensionCheckbox setTarget:self];
+      [hideAppExtensionCheckbox setAction:@selector (toggleAppExtension:)];
+      [[preferencesPanel contentView] addSubview:hideAppExtensionCheckbox];
       servicesCheckbox = [[NSButton alloc] initWithFrame:NSMakeRect (20, 366, 390, 28)];
       [servicesCheckbox setButtonType:NSSwitchButton];
       [servicesCheckbox setTitle:@"Update application registry automatically"];
@@ -445,6 +452,8 @@ FVMenu (NSMenu *root, NSString *title, NSArray *labels, NSArray *actions, NSArra
   [thumbnailCheckbox setState:[FVThumbnailOperation enabled] ? NSOnState : NSOffState];
   [filenameTooltipCheckbox setState:FVFilenameTooltipsEnabled () ? NSOnState : NSOffState];
   [excludeRunCheckbox setState:FVExcludeRunFilesystems () ? NSOnState : NSOffState];
+  [hideAppExtensionCheckbox setState:FVHideAppExtension ()
+      ? NSOnState : NSOffState];
   [backgroundColorWell setColor:FVViewerBackgroundColor ()];
   [self hiddenFilesPreferencesChanged:nil];
   [preferencesPanel makeKeyAndOrderFront:self];
@@ -484,6 +493,14 @@ FVMenu (NSMenu *root, NSString *title, NSArray *labels, NSArray *actions, NSArra
                                          forKey:@"ShowThumbnails"];
   [[NSNotificationCenter defaultCenter] postNotificationName:@"FVThumbnailPreferencesChanged"
                                                     object:self];
+}
+
+- (void)toggleAppExtension:(id)sender
+{
+  [[NSUserDefaults standardUserDefaults] setBool:[sender state] == NSOnState
+                                         forKey:@"HideAppExtension"];
+  [[NSNotificationCenter defaultCenter]
+      postNotificationName:@"FVDisplayNamesChanged" object:self];
 }
 
 - (void)toggleFilenameTooltips:(id)sender
@@ -534,6 +551,7 @@ FVMenu (NSMenu *root, NSString *title, NSArray *labels, NSArray *actions, NSArra
   RELEASE (excludeRunCheckbox);
   RELEASE (thumbnailCheckbox);
   RELEASE (filenameTooltipCheckbox);
+  RELEASE (hideAppExtensionCheckbox);
   RELEASE (preferencesPanel);
   RELEASE (windows);
   RELEASE (pendingPaths);

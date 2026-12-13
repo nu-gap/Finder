@@ -32,6 +32,7 @@
   NSButton *mountedDrivesCheckbox;
   NSButton *thumbnailCheckbox;
   NSButton *filenameTooltipCheckbox;
+  NSButton *hideAppExtensionCheckbox;
   NSButton *excludeRunCheckbox;
   NSButton *hiddenFilesCheckbox;
   NSColorWell *backgroundColorWell;
