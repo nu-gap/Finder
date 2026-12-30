@@ -2615,7 +2615,7 @@ FVSelectionEvent (NSEvent *event, NSUInteger modifiers)
               validateDrop:(id<NSDraggingInfo>)info
                proposedRow:(NSInteger *)row
                     column:(NSInteger *)column
-             dropOperation:(NSBrowserDropOperation *)dropOperation
+             dropOperation:(NSTableViewDropOperation *)dropOperation
 {
   return operation ? NSDragOperationNone : NSDragOperationCopy;
 }
@@ -2624,7 +2624,7 @@ FVSelectionEvent (NSEvent *event, NSUInteger modifiers)
        acceptDrop:(id<NSDraggingInfo>)info
             atRow:(NSInteger)row
            column:(NSInteger)column
-    dropOperation:(NSBrowserDropOperation)dropOperation
+    dropOperation:(NSTableViewDropOperation)dropOperation
 {
   NSString *dest = [self browserFolder:column];
   if (row >= 0)
