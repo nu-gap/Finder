@@ -2668,7 +2668,7 @@ FVClickOrDrag (NSWindow *window, NSEvent *event)
               validateDrop:(id<NSDraggingInfo>)info
                proposedRow:(NSInteger *)row
                     column:(NSInteger *)column
-             dropOperation:(NSBrowserDropOperation *)dropOperation
+             dropOperation:(NSTableViewDropOperation *)dropOperation
 {
   return operation ? NSDragOperationNone : FVFileDropOperation (info);
 }
@@ -2677,7 +2677,7 @@ FVClickOrDrag (NSWindow *window, NSEvent *event)
        acceptDrop:(id<NSDraggingInfo>)info
             atRow:(NSInteger)row
            column:(NSInteger)column
-    dropOperation:(NSBrowserDropOperation)dropOperation
+    dropOperation:(NSTableViewDropOperation)dropOperation
 {
   NSString *dest = [self browserFolder:column];
   if (row >= 0)
