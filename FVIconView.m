@@ -19,6 +19,7 @@
 
 #import "FVIconView.h"
 #import "FVWindow.h"
+#import "FVApplication.h"
 #import "FVModel.h"
 
 @implementation FVIconView
@@ -254,6 +255,7 @@
       mouseDownPath = i >= 0 ? [[[[owner items] objectAtIndex:i] path] copy] : nil;
     }
   mouseDownPoint = [event locationInWindow];
+  commandToggledSelection = NO;
   dragPending = i >= 0 && [event clickCount] == 1;
   marqueePending = i < 0 && [event clickCount] == 1;
   marqueeActive = NO;
@@ -275,6 +277,7 @@
     }
   else if ([event modifierFlags] & (NSCommandKeyMask | NSControlKeyMask))
     {
+      commandToggledSelection = ([event modifierFlags] & NSCommandKeyMask) != 0;
       if ([selection containsIndex:i])
         [selection removeIndex:i];
       else
@@ -384,6 +387,16 @@
       || (fabs (point.x - mouseDownPoint.x) < 5 && fabs (point.y - mouseDownPoint.y) < 5))
     return;
   dragPending = NO;
+  /* Undo the click toggle for Command-drags. Drag an existing selection
+     together, or just the newly clicked file if it was unselected. */
+  if (commandToggledSelection)
+    {
+      if ([selection containsIndex:focusedIndex])
+        [selection removeAllIndexes];
+      [selection addIndex:focusedIndex];
+      [self reload];
+      [owner selectionChanged];
+    }
   NSArray *paths = [owner selectedPaths];
   if (![paths count])
     return;
@@ -414,26 +427,37 @@
     }
 }
 
+- (BOOL)ignoreModifierKeysWhileDragging
+{
+  return YES;
+}
+
 - (NSDragOperation)draggingSourceOperationMaskForLocal:(BOOL)local
 {
-  return NSDragOperationCopy;
+  return local ? FVFileDragMask : NSDragOperationCopy;
 }
 
 - (NSDragOperation)draggingEntered:(id<NSDraggingInfo>)sender
 {
-  return [owner allowsFileDrop] ? NSDragOperationCopy : NSDragOperationNone;
+  return [self draggingUpdated:sender];
+}
+
+- (NSDragOperation)draggingUpdated:(id<NSDraggingInfo>)sender
+{
+  return [owner allowsFileDrop] ? FVFileDropOperation (sender) : NSDragOperationNone;
 }
 
 - (BOOL)performDragOperation:(id<NSDraggingInfo>)sender
 {
-  if (![owner allowsFileDrop])
+  NSString *kind = FVFileDropKind ([self draggingUpdated:sender]);
+  if (!kind)
     return NO;
   NSArray *paths = [[sender draggingPasteboard] propertyListForType:NSFilenamesPboardType];
   NSInteger i = [self indexAtPoint:[self convertPoint:[sender draggingLocation] fromView:nil]];
   NSString *destination = nil;
   if (i >= 0 && [(FVItem *)[[owner items] objectAtIndex:i] directory])
     destination = [[[owner items] objectAtIndex:i] path];
-  [owner runOperation:@"copy" paths:paths destination:destination];
+  [owner runOperation:kind paths:paths destination:destination];
   return YES;
 }
 

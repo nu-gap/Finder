@@ -671,7 +671,15 @@ FVRemoveVerified (NSString *path, NSDictionary *manifest, NSString *relative, FV
                   ? destination
                   : [destination stringByAppendingPathComponent:[source lastPathComponent]];
           NSString *backup = nil;
-          if ([kind isEqual:@"duplicate"])
+          if ([kind isEqual:@"link"] && FVExists (dest))
+            {
+              NSString *alias = [dest stringByAppendingString:@" alias"];
+              dest = alias;
+              NSUInteger n = 2;
+              while (FVExists (dest))
+                dest = [alias stringByAppendingFormat:@" %lu", (unsigned long)n++];
+            }
+          else if ([kind isEqual:@"duplicate"])
             {
               NSUInteger n = 2;
               do
@@ -751,10 +759,14 @@ FVRemoveVerified (NSString *path, NSDictionary *manifest, NSString *relative, FV
                   break;
                 }
             }
-          ok = [self transfer:source
-                           to:dest
-                         move:[kind isEqual:@"move"] || [kind isEqual:@"rename"]
-                        error:&error];
+          if ([kind isEqual:@"link"])
+            ok = FVRepresentablePath (dest)
+                && symlink ([source fileSystemRepresentation], [dest fileSystemRepresentation]) == 0;
+          else
+            ok = [self transfer:source
+                             to:dest
+                           move:[kind isEqual:@"move"] || [kind isEqual:@"rename"]
+                          error:&error];
           if (!ok && backup && !FVExists (dest))
             FVRename (backup, dest);
           if (ok && !backup && ([kind isEqual:@"move"] || [kind isEqual:@"rename"]))

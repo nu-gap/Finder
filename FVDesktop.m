@@ -180,12 +180,12 @@ FVDesktopTitle (NSString *path)
   NSArray *paths;
   NSString *destination;
   NSUInteger i;
-  if (!([sender draggingSourceOperationMask] & NSDragOperationCopy)
+  if (!FVFileDropOperation (sender)
       || ![[[sender draggingPasteboard] types] containsObject:NSFilenamesPboardType]
       || ![manager fileExistsAtPath:path isDirectory:&directory] || !directory
       || [[NSWorkspace sharedWorkspace] isFilePackageAtPath:path]
       || ![manager isWritableFileAtPath:path]
-      || ![[NSApp delegate] respondsToSelector:@selector (copyFiles:toDirectory:)])
+      || ![[NSApp delegate] respondsToSelector:@selector (dropFiles:toDirectory:operation:)])
     return nil;
   paths = [[sender draggingPasteboard] propertyListForType:NSFilenamesPboardType];
   if (![paths isKindOfClass:[NSArray class]] || ![paths count])
@@ -222,7 +222,7 @@ FVDesktopTitle (NSString *path)
 {
   BOOL accepts = [self dropPaths:sender] != nil;
   [self setDropHighlighted:accepts];
-  return accepts ? NSDragOperationCopy : NSDragOperationNone;
+  return accepts ? FVFileDropOperation (sender) : NSDragOperationNone;
 }
 
 - (NSDragOperation)draggingEntered:(id<NSDraggingInfo>)sender
@@ -244,7 +244,8 @@ FVDesktopTitle (NSString *path)
 {
   NSArray *paths = [self dropPaths:sender];
   [self setDropHighlighted:NO];
-  return paths ? [[NSApp delegate] copyFiles:paths toDirectory:path] : NO;
+  return paths && [[NSApp delegate] dropFiles:paths toDirectory:path
+                                    operation:FVFileDropOperation (sender)];
 }
 
 - (void)concludeDragOperation:(id<NSDraggingInfo>)sender

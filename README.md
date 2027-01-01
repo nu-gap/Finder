@@ -39,10 +39,10 @@ The current FileViewer window is reused, or a new one opens if none exists.
 Double-click files or applications to open them. Drag icons to reposition them;
 repositioning does not trigger navigation.
 Drop files from a Finder window or another file manager onto a desktop folder or
-mounted-drive icon to copy them into that directory. Valid targets highlight;
+mounted-drive icon to transfer them into that directory. Valid targets highlight;
 the destination opens in a Finder window for progress, conflict decisions,
 and cancellation. Regular files and application packages are not drop
-targets; unwritable destinations and recursive/self-copies are rejected. Directory changes are
+targets; unwritable destinations and recursive drops and self-drops are rejected. Directory changes are
 picked up every two seconds. The existing hidden-files preference also applies.
 
 Preferences → **Show mounted drives on Desktop** independently displays mounted
@@ -143,7 +143,7 @@ Inspected development environment:
   every Locations section, including Network and Favorites; saved favorites
   are preserved, and you can still browse those paths directly.
   Drop files, folders, or applications onto a folder or drive in Locations to
-  copy them into that location, including favorite folders and network volumes.
+  transfer them into that location, including favorite folders and network volumes.
   Drop onto the Favorites heading, between favorites, or into blank sidebar space
   to save shortcuts without copying files. Click a favorite to
   open it; right-click a favorite and choose Remove from Favorites to remove
@@ -243,7 +243,14 @@ recursive totals.
 All UI mutation paths converge on `FVOperations`. They never build shell commands.
 Only one operation runs per window; other windows remain independent.
 
-- Copy/Paste and all drags **copy**. A directory drop targets that directory;
+- **Preferences → Show operation results window** is off by default. Enable it
+  to see a summary after each operation. With it off, failures and recovery
+  notes appear in the status bar and its tooltip. Conflict prompts still appear.
+- Copy/Paste copies. Within Finder, plain drags and Command-drags **move**
+  files, including across volumes. Hold Option to copy or Command–Option to
+  create a symbolic link. The keys held at release determine the operation.
+  Finder offers copies to other applications and respects copy-only sources.
+  A directory drop targets that directory;
   dropping on empty space targets the displayed directory. The pasteboard uses
   the installed GNUstep file-list type `NSFilenamesPboardType`.
 - Cut does not remove anything initially. Paste moves. Successful entries are

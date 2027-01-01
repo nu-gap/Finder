@@ -569,6 +569,31 @@ FVSelectionEvent (NSEvent *event, NSUInteger modifiers)
       clickCount:[event clickCount] pressure:[event pressure]];
 }
 
+static NSEvent *
+FVClickOrDrag (NSWindow *window, NSEvent *event)
+{
+  NSEvent *next;
+  for (;;)
+    {
+      next = [window nextEventMatchingMask:NSLeftMouseDraggedMask | NSLeftMouseUpMask
+                                 untilDate:[NSDate distantFuture]
+                                    inMode:NSEventTrackingRunLoopMode
+                                   dequeue:NO];
+      if ([next type] != NSLeftMouseDragged)
+        break;
+      NSPoint location = [next locationInWindow];
+      NSPoint origin = [event locationInWindow];
+      if (fabs (location.x - origin.x) >= 5 || fabs (location.y - origin.y) >= 5)
+        break;
+      /* Discard click jitter, leaving mouse-up queued for native selection. */
+      [window nextEventMatchingMask:NSLeftMouseDraggedMask
+                         untilDate:[NSDate distantFuture]
+                            inMode:NSEventTrackingRunLoopMode
+                           dequeue:YES];
+    }
+  return next;
+}
+
 @interface FVTableView : NSTableView
 {
   NSMutableString *typed;
@@ -581,10 +606,38 @@ FVSelectionEvent (NSEvent *event, NSUInteger modifiers)
 
 @implementation FVTableView
 
+- (void)drawRow:(NSInteger)row clipRect:(NSRect)rect
+{
+  /* GNUstep's theme temporarily replaces each selected cell's text color
+     without retaining it. Keep it alive through the drag selection redraw. */
+  if ([self isRowSelected:row])
+    {
+      NSTableColumn *column;
+      for (column in [self tableColumns])
+        {
+          NSColor *color = [[column dataCellForRow:row] textColor];
+          AUTORELEASE (RETAIN (color));
+        }
+    }
+  [super drawRow:row clipRect:rect];
+}
+
+- (BOOL)ignoreModifierKeysWhileDragging
+{
+  return YES;
+}
+
 - (void)mouseDown:(NSEvent *)event
 {
   NSInteger row = [self rowAtPoint:[self convertPoint:[event locationInWindow] fromView:nil]];
   NSUInteger modifiers = [event modifierFlags];
+  /* Command-click toggles selection, but Command-drag uses the clicked item. */
+  if (row >= 0 && (modifiers & NSCommandKeyMask)
+      && [FVClickOrDrag ([self window], event) type] == NSLeftMouseDragged)
+    {
+      modifiers &= ~NSCommandKeyMask;
+      event = FVSelectionEvent (event, modifiers);
+    }
   if (modifiers & NSShiftKeyMask)
     event = FVSelectionEvent (event,
         (modifiers & ~(NSShiftKeyMask | NSCommandKeyMask)) | NSControlKeyMask);
@@ -718,25 +771,7 @@ FVSelectionEvent (NSEvent *event, NSUInteger modifiers)
       [super mouseDown:event];
       return;
     }
-  NSEvent *next;
-  for (;;)
-    {
-      next = [[self window] nextEventMatchingMask:NSLeftMouseDraggedMask | NSLeftMouseUpMask
-                                             untilDate:[NSDate distantFuture]
-                                                inMode:NSEventTrackingRunLoopMode
-                                               dequeue:NO];
-      if ([next type] != NSLeftMouseDragged)
-        break;
-      NSPoint location = [next locationInWindow];
-      NSPoint origin = [event locationInWindow];
-      if (fabs (location.x - origin.x) >= 5 || fabs (location.y - origin.y) >= 5)
-        break;
-      /* Discard click jitter, leaving mouse-up queued for native selection. */
-      [[self window] nextEventMatchingMask:NSLeftMouseDraggedMask
-                                untilDate:[NSDate distantFuture]
-                                   inMode:NSEventTrackingRunLoopMode
-                                  dequeue:YES];
-    }
+  NSEvent *next = FVClickOrDrag ([self window], event);
   if ([next type] != NSLeftMouseDragged)
     {
       NSUInteger modifiers = [event modifierFlags];
@@ -786,9 +821,14 @@ FVSelectionEvent (NSEvent *event, NSUInteger modifiers)
         slideBack:YES];
 }
 
+- (BOOL)ignoreModifierKeysWhileDragging
+{
+  return YES;
+}
+
 - (NSDragOperation)draggingSourceOperationMaskForLocal:(BOOL)local
 {
-  return NSDragOperationCopy;
+  return local ? FVFileDragMask : NSDragOperationCopy;
 }
 
 @end
@@ -956,7 +996,7 @@ FVSelectionEvent (NSEvent *event, NSUInteger modifiers)
       [table setGridStyleMask:NSTableViewGridNone];
       [table setAllowsMultipleSelection:YES];
       [table setVerticalMotionCanBeginDrag:YES];
-      [table setDraggingSourceOperationMask:NSDragOperationCopy forLocal:YES];
+      [table setDraggingSourceOperationMask:FVFileDragMask forLocal:YES];
       [table setDraggingSourceOperationMask:NSDragOperationCopy forLocal:NO];
       [table setRowHeight:MAX (22, [NSFont systemFontSize] + 7)];
       [table setDataSource:self];
@@ -1435,7 +1475,7 @@ FVSelectionEvent (NSEvent *event, NSUInteger modifiers)
   return values;
 }
 
-- (BOOL)canCopyToLocation:(id)item
+- (BOOL)canDropToLocation:(id)item
 {
   NSString *destination = [item objectForKey:@"path"];
   BOOL directory = NO;
@@ -1452,10 +1492,10 @@ FVSelectionEvent (NSEvent *event, NSUInteger modifiers)
     return NSDragOperationNone;
   if ([item objectForKey:@"path"])
     {
-      if (![self canCopyToLocation:item])
+      if (![self canDropToLocation:item])
         return NSDragOperationNone;
       [sender setDropItem:item dropChildIndex:NSOutlineViewDropOnItemIndex];
-      return NSDragOperationCopy;
+      return FVFileDropOperation (info);
     }
   id favorites = [places objectAtIndex:1];
   if (item && item != favorites)
@@ -1473,9 +1513,12 @@ FVSelectionEvent (NSEvent *event, NSUInteger modifiers)
     return NO;
   if ([item objectForKey:@"path"])
     {
-      if (![self canCopyToLocation:item])
+      if (![self canDropToLocation:item])
         return NO;
-      [self runOperation:@"copy" paths:paths destination:[item objectForKey:@"path"]];
+      NSString *kind = FVFileDropKind (FVFileDropOperation (info));
+      if (!kind)
+        return NO;
+      [self runOperation:kind paths:paths destination:[item objectForKey:@"path"]];
       return YES;
     }
   if (item && item != [places objectAtIndex:1])
@@ -2197,7 +2240,7 @@ FVSelectionEvent (NSEvent *event, NSUInteger modifiers)
 {
   if ([path isEqual:FVRecentsLocation]
       && ([kind isEqual:@"mkdir"] || [kind isEqual:@"duplicate"]
-          || (([kind isEqual:@"copy"] || [kind isEqual:@"move"])
+          || (([kind isEqual:@"copy"] || [kind isEqual:@"move"] || [kind isEqual:@"link"])
               && (!destination || [destination isEqual:FVRecentsLocation]))))
     return;
   if (operation || ![sources isKindOfClass:[NSArray class]] || ![sources count])
@@ -2220,7 +2263,7 @@ FVSelectionEvent (NSEvent *event, NSUInteger modifiers)
                                           target:self];
   NSDictionary *activities = [NSDictionary dictionaryWithObjectsAndKeys:
       @"Copying…", @"copy", @"Moving…", @"move", @"Deleting…", @"delete",
-      @"Duplicating…", @"duplicate",
+      @"Duplicating…", @"duplicate", @"Creating links…", @"link",
       @"Moving to Trash…", @"trash", @"Renaming…", @"rename",
       @"Creating folder…", @"mkdir", nil];
   RELEASE (operationActivity);
@@ -2264,7 +2307,16 @@ FVSelectionEvent (NSEvent *event, NSUInteger modifiers)
   cutChangeCount = -1;
   if (closed)
     return;
+  [self rebuildPlaces];
+  [self refresh:nil];
   NSArray *failed = [result objectForKey:@"failed"], *notes = [result objectForKey:@"notes"];
+  if (![[NSUserDefaults standardUserDefaults] boolForKey:@"ShowOperationResults"])
+    {
+      /* Keep failures and recovery paths in the refreshed listing's status and tooltip. */
+      [errors addObjectsFromArray:failed];
+      [errors addObjectsFromArray:notes];
+      return;
+    }
   NSString *message =
       [NSString stringWithFormat:@"%lu completed, %lu failed, %lu skipped%@.\n%@\n%@",
                                  (unsigned long)[[result objectForKey:@"completed"] count],
@@ -2275,8 +2327,6 @@ FVSelectionEvent (NSEvent *event, NSUInteger modifiers)
                                      : @"",
                                  [failed componentsJoinedByString:@"\n"],
                                  [notes componentsJoinedByString:@"\n"]];
-  [self rebuildPlaces];
-  [self refresh:nil];
   [self showText:message title:@"Operation results"];
 }
 
@@ -2376,7 +2426,7 @@ FVSelectionEvent (NSEvent *event, NSUInteger modifiers)
     [table setDropRow:row dropOperation:NSTableViewDropOn];
   else
     [table setDropRow:-1 dropOperation:NSTableViewDropOn];
-  return NSDragOperationCopy;
+  return FVFileDropOperation (info);
 }
 
 - (BOOL)tableView:(NSTableView *)sender
@@ -2390,7 +2440,10 @@ FVSelectionEvent (NSEvent *event, NSUInteger modifiers)
                            [(FVItem *)[items objectAtIndex:row] directory]
                        ? [[items objectAtIndex:row] path]
                        : path;
-  [self runOperation:@"copy"
+  NSString *kind = FVFileDropKind (FVFileDropOperation (info));
+  if (!kind)
+    return NO;
+  [self runOperation:kind
                paths:[[info draggingPasteboard] propertyListForType:NSFilenamesPboardType]
          destination:dest];
   return YES;
@@ -2617,7 +2670,7 @@ FVSelectionEvent (NSEvent *event, NSUInteger modifiers)
                     column:(NSInteger *)column
              dropOperation:(NSBrowserDropOperation *)dropOperation
 {
-  return operation ? NSDragOperationNone : NSDragOperationCopy;
+  return operation ? NSDragOperationNone : FVFileDropOperation (info);
 }
 
 - (BOOL)browser:(NSBrowser *)sender
@@ -2633,7 +2686,10 @@ FVSelectionEvent (NSEvent *event, NSUInteger modifiers)
       if (p && [[FVItem itemAtPath:p] directory])
         dest = p;
     }
-  [self runOperation:@"copy"
+  NSString *kind = FVFileDropKind (FVFileDropOperation (info));
+  if (!kind || operation)
+    return NO;
+  [self runOperation:kind
                paths:[[info draggingPasteboard] propertyListForType:NSFilenamesPboardType]
          destination:dest];
   return YES;

@@ -7,7 +7,7 @@
   Copyright = "Copyright (C) 2026 Gregory John Casamento and FileViewer contributors";
   CopyrightDescription = "GNU General Public License version 3 or later; no warranty.";
   NSHumanReadableCopyright = "Copyright (C) 2026 Gregory John Casamento and FileViewer contributors";
-  NSPrincipalClass = NSApplication;
+  NSPrincipalClass = FVFileApplication;
   NSIcon = "FileViewer.png";
   CFBundleIconFile = "FileViewer.png";
   NSExecutable = FileViewer;

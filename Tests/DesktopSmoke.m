@@ -326,7 +326,11 @@ main (int argc, char **argv)
     [NSApp setDelegate:application];
     CHECK ([[folder registeredDraggedTypes] containsObject:NSFilenamesPboardType]);
     [drop setPaths:sources mask:NSDragOperationMove];
-    CHECK ([folder draggingEntered:info] == NSDragOperationNone);
+    CHECK ([folder draggingEntered:info] == NSDragOperationMove);
+    [drop setPaths:sources mask:NSDragOperationLink];
+    CHECK ([folder draggingUpdated:info] == NSDragOperationLink);
+    [drop setPaths:sources mask:NSDragOperationNone];
+    CHECK ([folder draggingUpdated:info] == NSDragOperationNone);
     [drop setPaths:@"invalid" mask:NSDragOperationCopy];
     CHECK (![folder prepareForDragOperation:info]);
     [drop setPaths:[NSArray arrayWithObject:@"relative.txt"] mask:NSDragOperationCopy];

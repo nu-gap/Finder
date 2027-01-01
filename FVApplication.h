@@ -21,6 +21,17 @@
 
 @class FVDesktop;
 
+@interface FVFileApplication : NSApplication
+{
+  NSUInteger dragModifiers;
+}
+- (NSUInteger)dragModifiers;
+@end
+
+enum { FVFileDragMask = NSDragOperationMove | NSDragOperationCopy | NSDragOperationLink };
+NSDragOperation FVFileDropOperation (id<NSDraggingInfo> info);
+NSString *FVFileDropKind (NSDragOperation operation);
+
 @interface FVApplication : NSObject
 {
   NSMutableArray *windows;
@@ -37,6 +48,7 @@
   NSButton *hiddenFilesCheckbox;
   NSColorWell *backgroundColorWell;
   NSButton *servicesCheckbox;
+  NSButton *operationResultsCheckbox;
   NSTimer *servicesTimer;
   NSTask *servicesTask;
   NSDate *nextServicesRun;
@@ -49,7 +61,7 @@
 - (void)newWindow:(id)sender;
 - (void)openPath:(NSString *)path;
 - (void)showDesktopLocationForPath:(NSString *)path;
-- (BOOL)copyFiles:(NSArray *)paths toDirectory:(NSString *)destination;
+- (BOOL)dropFiles:(NSArray *)paths toDirectory:(NSString *)destination operation:(NSDragOperation)action;
 - (void)preferences:(id)sender;
 
 @end

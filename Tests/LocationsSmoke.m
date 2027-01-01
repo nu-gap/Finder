@@ -97,6 +97,16 @@ static unsigned checks;
   return self;
 }
 
+- (id)draggingSource
+{
+  return self;
+}
+
+- (NSDragOperation)draggingSourceOperationMask
+{
+  return FVFileDragMask;
+}
+
 - (NSPasteboard *)draggingPasteboard
 {
   return pasteboard;
@@ -185,7 +195,7 @@ int
 main (void)
 {
   CREATE_AUTORELEASE_POOL (pool);
-  [NSApplication sharedApplication];
+  [FVFileApplication sharedApplication];
   NSImage *driveIcon = AUTORELEASE ([[NSImage alloc]
       initWithContentsOfFile:@"FileViewer.app/Resources/HardDisk.tiff"]);
   CHECK (driveIcon != nil);
@@ -272,7 +282,11 @@ main (void)
   CHECK ([outline numberOfRows] > 3);
   FVTestDrag *drag = [[FVTestDrag alloc] init];
   [[drag draggingPasteboard] declareTypes:[NSArray arrayWithObject:NSFilenamesPboardType] owner:nil];
-  /* Location drops copy into the row's directory, regardless of its section. */
+  /* Check each modifier combination and the resulting filesystem operation. */
+  NSUInteger flags[] = { 0, NSAlternateKeyMask, NSCommandKeyMask,
+                         NSAlternateKeyMask | NSCommandKeyMask };
+  NSDragOperation actions[] = { NSDragOperationMove, NSDragOperationCopy,
+                                NSDragOperationMove, NSDragOperationLink };
   [[drag draggingPasteboard] setPropertyList:[NSArray arrayWithObject:document]
                                    forType:NSFilenamesPboardType];
   NSArray *dropGroups = [NSArray arrayWithObjects:@"common", @"favorite", @"mounted", @"network", nil];
@@ -284,15 +298,27 @@ main (void)
       CHECK ([fm createDirectoryAtPath:destination withIntermediateDirectories:NO
                            attributes:nil error:NULL]);
       id target = [NSDictionary dictionaryWithObjectsAndKeys:destination, @"path", group, @"group", nil];
+      NSEvent *event = [NSEvent mouseEventWithType:NSLeftMouseDragged location:NSZeroPoint
+          modifierFlags:flags[dropIndex] timestamp:1 windowNumber:0 context:nil
+          eventNumber:1 clickCount:1 pressure:1];
+      [NSApp postEvent:event atStart:YES];
+      [NSApp nextEventMatchingMask:NSLeftMouseDraggedMask untilDate:[NSDate distantFuture]
+                            inMode:NSEventTrackingRunLoopMode dequeue:YES];
       CHECK ([source outlineView:outline validateDrop:(id)drag proposedItem:target
-          proposedChildIndex:-1] == NSDragOperationCopy);
+          proposedChildIndex:-1] == actions[dropIndex]);
       CHECK ([source outlineView:outline acceptDrop:(id)drag item:target childIndex:-1]);
       NSDate *deadline = [NSDate dateWithTimeIntervalSinceNow:5];
       while ([window valueForKey:@"operation"] && [deadline timeIntervalSinceNow] > 0)
         Tick (.02);
       CHECK ([window valueForKey:@"operation"] == nil);
-      NSString *copied = [destination stringByAppendingPathComponent:[document lastPathComponent]];
-      CHECK ([[NSData dataWithContentsOfFile:copied] isEqual:[NSData dataWithContentsOfFile:document]]);
+      NSString *result = [destination stringByAppendingPathComponent:[document lastPathComponent]];
+      CHECK ([[NSData dataWithContentsOfFile:result] isEqual:[@"test" dataUsingEncoding:NSUTF8StringEncoding]]);
+      struct stat st;
+      CHECK (lstat ([result fileSystemRepresentation], &st) == 0);
+      CHECK (!!S_ISLNK (st.st_mode) == (actions[dropIndex] == NSDragOperationLink));
+      CHECK ([fm fileExistsAtPath:document] == (actions[dropIndex] != NSDragOperationMove));
+      if (actions[dropIndex] == NSDragOperationMove)
+        CHECK ([fm moveItemAtPath:result toPath:document error:NULL]);
       CHECK ([[defaults arrayForKey:@"Favorites"] count] == 0);
     }
   NSArray *invalidTargets = [NSArray arrayWithObjects:document, FVRecentsLocation,
@@ -483,7 +509,40 @@ main (void)
   CHECK ([[workspaceWindow valueForKey:@"path"] isEqual:root]);
   [[workspaceWindow window] close];
   RELEASE (workspaceWindow);
+  [defaults removeObjectForKey:@"ShowOperationResults"];
   [application preferences:nil];
+  NSButton *results = [application valueForKey:@"operationResultsCheckbox"];
+  CHECK (results && [results state] == NSOffState);
+  NSArray *panels = [window valueForKey:@"infoPanels"];
+  NSUInteger panelCount = [panels count];
+  NSString *missing = [root stringByAppendingPathComponent:@"missing-source"];
+  NSUInteger attempt;
+  for (attempt = 0; attempt < 3; attempt++)
+    {
+      if (attempt)
+        {
+          [results performClick:nil];
+          CHECK ([defaults boolForKey:@"ShowOperationResults"] == (attempt == 1));
+          [application preferences:nil];
+          CHECK ([results state] == (attempt == 1 ? NSOnState : NSOffState));
+        }
+      [window runOperation:@"copy" paths:[NSArray arrayWithObject:missing] destination:root];
+      NSDate *limit = [NSDate dateWithTimeIntervalSinceNow:5];
+      while ([window valueForKey:@"operation"] && [limit timeIntervalSinceNow] > 0)
+        Tick (.02);
+      CHECK (![window valueForKey:@"operation"]);
+      WaitForListing (window);
+      if (attempt == 1)
+        {
+          panelCount++;
+          CHECK ([[[panels lastObject] title] isEqual:@"Operation results"]);
+          [[panels lastObject] close];
+        }
+      else
+        CHECK ([[[window valueForKey:@"status"] toolTip] rangeOfString:missing].location != NSNotFound);
+      CHECK ([panels count] == panelCount);
+    }
+  [defaults removeObjectForKey:@"ShowOperationResults"];
   NSButton *hiddenFiles = [application valueForKey:@"hiddenFilesCheckbox"];
   CHECK ([defaults objectForKey:@"Hidden"] == nil);
   CHECK ([hiddenFiles state] == NSOffState);

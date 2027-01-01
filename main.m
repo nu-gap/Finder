@@ -24,7 +24,7 @@ int
 main (int argc, const char **argv)
 {
   CREATE_AUTORELEASE_POOL (pool);
-  [NSApplication sharedApplication];
+  [FVFileApplication sharedApplication];
   FVApplication *delegate = [[FVApplication alloc] init];
   [NSApp setDelegate:delegate];
   [NSApp run];

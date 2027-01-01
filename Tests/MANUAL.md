@@ -57,8 +57,10 @@ user files for delete, replacement, Trash or recovery tests.
 ## Drag and workspace integration
 
 - [ ] Drag list, browser and icon selections onto a directory and onto empty
-      space, both in the same window and another FileViewer window. Verify copy
-      feedback and actual destination; source remains unchanged.
+      space in another FileViewer window. Check that plain and Command drags
+      move files, Option copies them and Command–Option creates symbolic links.
+      Change modifiers before release and check the source and destination.
+      Repeat with a folder in the same window, Locations and desktop folders.
 - [ ] Repeat with GWorkspace and another compatible GNUstep application in both
       directions; check multi-file `NSFilenamesPboardType` interoperability.
 - [ ] Open a disposable text file with its associated application and with a

@@ -22,6 +22,59 @@
 #import "FVThumbnails.h"
 #import "FVDesktop.h"
 
+/* GNUstep filters Command-Option down to Copy and delivers drag updates
+   as synthetic events without modifiers. Keep the last physical event's
+   flags through the tracking loop, including the final mouse-up. */
+@implementation FVFileApplication
+
+- (NSEvent *)nextEventMatchingMask:(NSUInteger)mask untilDate:(NSDate *)limit
+                            inMode:(NSString *)mode dequeue:(BOOL)dequeue
+{
+  NSEvent *event = [super nextEventMatchingMask:mask untilDate:limit inMode:mode dequeue:dequeue];
+  if (dequeue && ([event type] == NSLeftMouseDragged || [event type] == NSLeftMouseUp
+                  || [event type] == NSFlagsChanged))
+    dragModifiers = [event modifierFlags];
+  return event;
+}
+
+- (NSUInteger)dragModifiers
+{
+  return dragModifiers;
+}
+
+@end
+
+NSDragOperation
+FVFileDropOperation (id<NSDraggingInfo> info)
+{
+  NSDragOperation mask = [info draggingSourceOperationMask];
+  if ([NSApp isKindOfClass:[FVFileApplication class]] && [info draggingSource])
+    {
+      NSUInteger flags = [(FVFileApplication *)NSApp dragModifiers];
+      if (flags & NSAlternateKeyMask)
+        return mask & ((flags & NSCommandKeyMask) ? NSDragOperationLink : NSDragOperationCopy);
+      if (flags & NSCommandKeyMask)
+        return mask & NSDragOperationMove;
+    }
+  if (mask & NSDragOperationMove)
+    return NSDragOperationMove;
+  if (mask & NSDragOperationCopy)
+    return NSDragOperationCopy;
+  return mask & NSDragOperationLink;
+}
+
+NSString *
+FVFileDropKind (NSDragOperation operation)
+{
+  switch (operation)
+    {
+      case NSDragOperationMove: return @"move";
+      case NSDragOperationCopy: return @"copy";
+      case NSDragOperationLink: return @"link";
+      default: return nil;
+    }
+}
+
 static void
 FVMenu (NSMenu *root, NSString *title, NSArray *labels, NSArray *actions, NSArray *keys)
 {
@@ -199,11 +252,11 @@ FVMenu (NSMenu *root, NSString *title, NSArray *labels, NSArray *actions, NSArra
 
 /* Keep desktop drops in the normal operation UI: progress, conflict decisions,
  * cancellation and errors are handled by the destination window. */
-- (BOOL)copyFiles:(NSArray *)paths toDirectory:(NSString *)destination
+- (BOOL)dropFiles:(NSArray *)paths toDirectory:(NSString *)destination operation:(NSDragOperation)action
 {
   FVWindow *controller;
   BOOL directory = NO;
-  if (![paths isKindOfClass:[NSArray class]] || ![paths count]
+  if (!FVFileDropKind (action) || ![paths isKindOfClass:[NSArray class]] || ![paths count]
       || ![[NSFileManager defaultManager] fileExistsAtPath:destination isDirectory:&directory]
       || !directory)
     return NO;
@@ -220,7 +273,7 @@ FVMenu (NSMenu *root, NSString *title, NSArray *labels, NSArray *actions, NSArra
       target:self selector:@selector (checkServices:) userInfo:nil repeats:YES]);
   [windows addObject:controller];
   [controller showWindow:self];
-  [controller runOperation:@"copy" paths:paths destination:destination];
+  [controller runOperation:FVFileDropKind (action) paths:paths destination:destination];
   RELEASE (controller);
   return YES;
 }
@@ -363,11 +416,17 @@ FVMenu (NSMenu *root, NSString *title, NSArray *labels, NSArray *actions, NSArra
   if (!preferencesPanel)
     {
       preferencesPanel = [[NSPanel alloc]
-          initWithContentRect:NSMakeRect (0, 0, 430, 460)
+          initWithContentRect:NSMakeRect (0, 0, 430, 500)
                     styleMask:NSTitledWindowMask | NSClosableWindowMask
                       backing:NSBackingStoreBuffered defer:NO];
       [preferencesPanel setTitle:@"Preferences"];
       [preferencesPanel setReleasedWhenClosed:NO];
+      operationResultsCheckbox = [[NSButton alloc] initWithFrame:NSMakeRect (20, 446, 390, 28)];
+      [operationResultsCheckbox setButtonType:NSSwitchButton];
+      [operationResultsCheckbox setTitle:@"Show operation results window"];
+      [operationResultsCheckbox setTarget:self];
+      [operationResultsCheckbox setAction:@selector (toggleOperationResults:)];
+      [[preferencesPanel contentView] addSubview:operationResultsCheckbox];
       hideAppExtensionCheckbox = [[NSButton alloc]
           initWithFrame:NSMakeRect (20, 406, 390, 28)];
       [hideAppExtensionCheckbox setButtonType:NSSwitchButton];
@@ -448,6 +507,8 @@ FVMenu (NSMenu *root, NSString *title, NSArray *labels, NSArray *actions, NSArra
       ? NSOnState : NSOffState];
   [mountedDrivesCheckbox setState:[[NSUserDefaults standardUserDefaults] boolForKey:@"ShowMountedDrives"]
       ? NSOnState : NSOffState];
+  [operationResultsCheckbox setState:[[NSUserDefaults standardUserDefaults]
+      boolForKey:@"ShowOperationResults"] ? NSOnState : NSOffState];
   [servicesCheckbox setState:[self automaticallyRebuildServices] ? NSOnState : NSOffState];
   [thumbnailCheckbox setState:[FVThumbnailOperation enabled] ? NSOnState : NSOffState];
   [filenameTooltipCheckbox setState:FVFilenameTooltipsEnabled () ? NSOnState : NSOffState];
@@ -519,6 +580,12 @@ FVMenu (NSMenu *root, NSString *title, NSArray *labels, NSArray *actions, NSArra
                                                     object:self];
 }
 
+- (void)toggleOperationResults:(id)sender
+{
+  [[NSUserDefaults standardUserDefaults] setBool:[sender state] == NSOnState
+                                         forKey:@"ShowOperationResults"];
+}
+
 - (void)toggleHiddenFiles:(id)sender
 {
   [[NSUserDefaults standardUserDefaults] setBool:[sender state] == NSOnState forKey:@"Hidden"];
@@ -542,6 +609,7 @@ FVMenu (NSMenu *root, NSString *title, NSArray *labels, NSArray *actions, NSArra
   RELEASE (nextServicesRun);
   RELEASE (servicesRegistryPath);
   RELEASE (servicesRegistryAttributes);
+  RELEASE (operationResultsCheckbox);
   RELEASE (servicesCheckbox);
   RELEASE (desktop);
   RELEASE (desktopCheckbox);
